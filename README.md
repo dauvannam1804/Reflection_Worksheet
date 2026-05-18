@@ -39,6 +39,8 @@ Dự án Dreams giải quyết rào cản học tập trực tuyến của sinh 
 
 **PHẦN 2 --- Ánh xạ 7 layer kiến trúc vào dự án (15 phút)**
 
+> **[Lưu ý Kiến trúc]: Nhóm chủ động đánh giá các layer dưới đây dựa trên triết lý "Chuyển dịch từ Agent sang Asynchronous AI Pipeline tất định" (Deterministic Asynchronous AI Pipeline). Nhiều layer được đánh dấu là "Chưa" hoặc "1 phần" bởi đây là quyết định kiến trúc chủ ý (architecture choice by design) nhằm tối ưu độ trễ, kiểm soát chi phí token và đảm bảo tính nhất quán của dữ liệu học liệu, thay vì xây dựng một hệ sinh thái Agent tự trị (autonomous agent ecosystem) không kiểm soát được.**
+
 *Với mỗi layer, đánh dấu mức độ hệ thống của bạn đang triển khai, ghi rõ "ai/cái gì" đảm nhiệm, và 1 quyết định kỹ thuật bạn đã chọn (tradeoff).*
 
 <table style="width:100%;">
@@ -77,17 +79,17 @@ Dự án Dreams giải quyết rào cản học tập trực tuyến của sinh 
 <td><strong>Model Layer</strong></td>
 <td><em>Fine-tuned LLM (N21) · DPO (N22)</em></td>
 <td>☐ Chưa<br />
-☐ 1 phần<br />
-☑ Đầy đủ</td>
-<td><strong>Lựa chọn model <code>faster-whisper</code> bản <code>small</code> lượng hóa <code>compute_type="int8"</code> chạy local trên CPU.</strong><br/><em>Tradeoff:</em> Chấp nhận độ chính xác phụ đề giảm nhẹ (khoảng 3-5%) ở các phân đoạn audio nhiều tạp âm lớn so với Whisper Cloud API, nhưng giúp hệ thống hoạt động tự chủ, bảo mật dữ liệu học liệu của sinh viên và triệt tiêu hoàn toàn chi phí gọi API trích xuất giọng nói ngoại vi.</td>
+☑ 1 phần<br />
+☐ Đầy đủ</td>
+<td><strong>Không triển khai fine-tuning hay DPO cho LLM (sử dụng GPT-4o-mini nguyên bản), nhưng có tối ưu hóa suy luận (inference deployment optimization) cho ASR workload chạy offline.</strong><br/><em>Tradeoff:</em> Lựa chọn model <code>faster-whisper</code> bản <code>small</code> lượng hóa <code>compute_type="int8"</code> chạy local trên CPU giúp giảm dung lượng RAM sử dụng và tăng tốc độ transcribe lên gấp 5 lần mà không suy giảm đáng kể độ chính xác tiếng Việt học thuật.</td>
 </tr>
 <tr class="even">
 <td><strong>Tooling &amp; Resilience</strong></td>
 <td><em>Circuit Breaker (N25) · MCP Tools (N26) · Audit Trail (N27)</em></td>
 <td>☐ Chưa<br />
-☐ 1 phần<br />
-☑ Đầy đủ</td>
-<td><strong>Sử dụng hàng đợi bất đồng bộ Redis Queue (RQ) và thuật toán chia nhỏ chunk 20 câu đệ quy khi gọi API dịch song ngữ.</strong><br/><em>Tradeoff:</em> Cấu trúc code backend phức tạp hơn do phải chạy worker ngầm và quản lý trạng thái của hàng đợi xử lý tác vụ nặng (Whisper, python-pptx, FFmpeg), nhưng đổi lại API server FastAPI luôn phản hồi mượt mà (<100ms) không bao giờ bị nghẽn đồng thời.</td>
+☑ 1 phần<br />
+☐ Đầy đủ</td>
+<td><strong>Thiết lập hàng đợi bất đồng bộ Redis Queue (RQ) và thuật toán phân mảnh chunk 20 câu đệ quy. Chưa có Circuit Breaker tự động và chưa triển khai MCP Tools/Audit Trail bất biến.</strong><br/><em>Tradeoff:</em> Hệ thống chạy bền bỉ trước các lỗi API timeout cục bộ của OpenAI, nhưng chưa đạt mức production resilience hoàn chỉnh do chưa tích hợp cơ chế multi-provider fallback sang Claude/Gemini.</td>
 </tr>
 <tr class="odd">
 <td><strong>Safety &amp; HITL</strong></td>
@@ -103,7 +105,7 @@ Dự án Dreams giải quyết rào cản học tập trực tuyến của sinh 
 <td>☐ Chưa<br />
 ☑ 1 phần<br />
 ☐ Đầy đủ</td>
-<td><strong>Tự xây dựng module <code>RuntimeMetrics</code> và <code>JsonLogFormatter</code> nội bộ cung cấp endpoint <code>/api/metrics</code>.</strong><br/><em>Tradeoff:</em> Giải pháp cực kỳ nhẹ nhàng, không mất chi phí cho các SaaS đắt đỏ (LangSmith, Datadog), dễ dàng viết unit test tự động (file <code>test_observability_api.py</code>), nhưng thiếu đi các biểu đồ dashboard giao diện tương tác và cơ chế cảnh báo tự động khi có sự cố.</td>
+<td><strong>Chưa sử dụng RAGAS hay LLM-as-Judge tự động, mới chỉ tự triển khai lightweight internal observability / metrics logging.</strong><br/><em>Tradeoff:</em> Tự viết module <code>RuntimeMetrics</code> và <code>JsonLogFormatter</code> nội bộ cung cấp logs định dạng JSON chuẩn hóa và endpoint <code>/api/metrics</code>. Tiết kiệm chi phí vận hành các SaaS lớn (LangSmith, Datadog), nhưng thiếu đi các tính năng tracing chi tiết, alert rules và Prometheus/Grafana dashboard thực thụ.</td>
 </tr>
 <tr class="odd">
 <td><strong>Documentation &amp; Process</strong></td>
@@ -111,7 +113,7 @@ Dự án Dreams giải quyết rào cản học tập trực tuyến của sinh 
 <td>☐ Chưa<br />
 ☐ 1 phần<br />
 ☑ Đầy đủ</td>
-<td><strong>Soạn thảo ADRs, sơ đồ Mermaid và dự toán chi phí AWS ($29-$41/tháng) chi tiết trực tiếp trong file tài liệu <code>architecture.md</code>.</strong><br/><em>Tradeoff:</em> Tốn thời gian tổng hợp và viết tài liệu kỹ thuật trong lúc code nước rút, nhưng giúp 100% thành viên thấu hiểu sâu sắc hệ thống, onboard cực nhanh và tự tin defend phương án hạ tầng trước Hội đồng Giám khảo.</td>
+<td><strong>Soạn thảo ADRs, sơ đồ Mermaid và dự toán chi phí AWS ($29-$41/tháng) chi tiết trực tiếp trong file tài liệu <code>architecture.md</code>.</strong><br/><em>Tradeoff:</em> Tốn thời gian tổng hợp và viết tài liệu kỹ thuật trong lúc code nước rút, nhưng giúp 100% thành viên thấu hiểu sâu sắc hệ thống, onboard cực nhanh và tự tin bảo vệ phương án hạ tầng trước Hội đồng Giám khảo.</td>
 </tr>
 </tbody>
 </table>
@@ -127,7 +129,7 @@ Dự án Dreams giải quyết rào cản học tập trực tuyến của sinh 
 
 | **Nhóm**          | **Tiêu chí**                                                 | **Self-score (1--5)** |
 |-------------------|--------------------------------------------------------------|-----------------------|
-| **Functional**    | Tested happy + edge cases với user scenarios cụ thể          | ☐ 1 ☐ 2 ☐ 3 ☐ 4 ☑ 5   |
+| **Functional**    | Tested happy + edge cases với user scenarios cụ thể          | ☐ 1 ☐ 2 ☐ 3 ☑ 4 ☐ 5   |
 |                   | RAGAS Faithfulness ≥ 0.80 & Answer Relevancy ≥ 0.80          | ☑ 1 ☐ 2 ☐ 3 ☐ 4 ☐ 5   |
 |                   | Guardrail true positive rate \> 95% (có 10 adversarial test) | ☐ 1 ☑ 2 ☐ 3 ☐ 4 ☐ 5   |
 |                   | Multi-agent handoff giữa ≥ 3 agent types được test           | ☑ 1 ☐ 2 ☐ 3 ☐ 4 ☐ 5   |
@@ -149,9 +151,9 @@ Dự án Dreams giải quyết rào cản học tập trực tuyến của sinh 
 **4. Nhìn vào điểm thấp nhất của bạn --- tại sao nhóm chưa làm/chưa đo? Đây là vì thời gian, kỹ thuật, hay vì chưa thấy nó quan trọng?**
 
 *   **Những điểm thấp nhất ở mức 1:** *Multi-Agent Handoff, Multi-Provider Fallback, RAGAS, Semantic Cache, MCP, Chaos Test, PII, Alert, LangSmith.*
-*   **Lý do:** Những điểm số 1 này phản ánh trung thực thực trạng kiến trúc của dự án Dreams: **Hệ thống được thiết kế dưới dạng một Pipeline xử lý dữ liệu và AI bất đồng bộ tuần tự (Asynchronous Data & AI Pipeline) chứ không phải là một hệ thống Agent tự trị (Autonomous Agent System).**
-    *   Do đó, các tiêu chí đặc thù của Agent (như Multi-agent handoff, MCP server OAuth) hoàn toàn là **Không áp dụng (N/A)** hoặc dư thừa so với nghiệp vụ thực tế của dự án.
-    *   Các tiêu chí kỹ thuật như RAGAS, Semantic Cache hay Chaos Test chưa được triển khai là do **giới hạn thời gian gấp rút của workshop** và nhóm ưu tiên tối đa nguồn lực vào việc hoàn thiện trải nghiệm E2E cốt lõi (Click-to-Seek Mindmap, dịch ngôn ngữ ký hiệu VSL, tự động soạn slide PPTX) đi kèm với kiểm thử toàn diện logic bằng Pytest (13 test files) để đảm bảo độ bền vững của code gốc.
+*   **Lý do:** Những điểm số 1 này phản ánh trung thực thực trạng kiến trúc của dự án Dreams: **Hệ thống được thiết kế dưới dạng một Asynchronous Data & AI Pipeline tất định chứ không phải là một hệ sinh thái Agent tự trị (Autonomous Agent System).**
+    *   Do đó, các tiêu chí đặc thù của Agent (như Multi-agent handoff, MCP auth) hoàn toàn là **Không áp dụng (N/A) theo quyết định thiết kế kiến trúc chủ ý (architecture choice by design)** để kiểm soát 100% luồng đi dữ liệu, độ trễ và chi phí token.
+    *   Các tiêu chí kỹ thuật như RAGAS, Semantic Cache hay Chaos Test chưa được triển khai là do **giới hạn thời gian của workshop** và nhóm ưu tiên tối đa nguồn lực vào việc hoàn thiện trải nghiệm E2E cốt lõi (Click-to-Seek Mindmap, dịch ngôn ngữ ký hiệu VSL, tự động soạn slide PPTX) đi kèm với kiểm thử toàn diện logic nghiệp vụ cốt lõi bằng Pytest (13 test files) để đảm bảo độ bền vững của code gốc.
 
 ---
 
@@ -163,7 +165,7 @@ Dự án Dreams giải quyết rào cản học tập trực tuyến của sinh 
 
 **5. Kể ra 2 quyết định nhỏ trong dự án mà lúc đầu bạn coi nhẹ, nhưng về sau lại ảnh hưởng lớn đến chất lượng hệ thống (ví dụ: chunk size, timeout, retry policy, prompt format...).**
 
-*   **Quyết định 1 - Cơ chế chunk-size 20 segments kèm chia đôi đệ quy khi dịch thuật (`translate_transcript_to_language_json`):** Ban đầu nhóm gửi toàn bộ danh sách câu transcript trong một cuộc gọi API OpenAI duy nhất. Điều này dẫn tới lỗi API timeout hoặc AI tự gộp/bỏ sót câu dịch làm lệch mốc timeline phụ đề. Quyết định chia nhỏ chunk và xử lý đệ quy khi gặp lỗi giúp hệ thống dịch thuật đạt độ ổn định 100% không bao giờ lệch sub.
+*   **Quyết định 1 - Cơ chế chunk-size 20 segments kèm chia đôi đệ quy khi dịch thuật (`translate_transcript_to_language_json`):** Ban đầu nhóm gửi toàn bộ danh sách câu transcript trong một cuộc gọi API OpenAI duy nhất. Điều này dẫn tới lỗi API timeout hoặc AI tự gộp/bỏ sót câu dịch làm lệch mốc timeline phụ đề. Quyết định chia nhỏ chunk và xử lý đệ quy khi gặp lỗi giúp hệ thống dịch thuật đạt độ ổn định cao, tránh tối đa lệch sub song ngữ.
 *   **Quyết định 2 - Lượng hóa 8-bit (`compute_type="int8"`) cho local `faster-whisper` trên CPU:** Ban đầu nhóm chạy model Whisper tiêu chuẩn trên CPU server EC2 t3.micro, làm CPU lập tức vọt lên 100% và gây tràn RAM dẫn tới crash server. Việc chuyển sang model size `small` với lượng hóa `int8` chạy lazy loading đã giúp thời gian xử lý video bài giảng 10 phút giảm từ 5 phút xuống còn dưới 60 giây, giúp tiết kiệm RAM và ổn định tài nguyên hệ thống.
 
 **Takeaway 2 --- "Benchmarking reveals surprises --- hệ thống chạy tốt trên máy dev thường có integration issues."**
@@ -184,7 +186,7 @@ Dự án Dreams giải quyết rào cản học tập trực tuyến của sinh 
 
 **8. Nếu một dev senior review repo của nhóm bạn 30 phút, bạn dự đoán 1 lời khen và 1 lời chê cụ thể nhất họ sẽ nói. (Honest --- đừng tô hồng.)**
 
-*   **Lời khen cụ thể:** *"Kiến trúc hệ thống và quy trình CI/CD cực kỳ chuẩn chỉ cho một sản phẩm workshop! Việc đóng gói Docker Compose hoàn hảo, phân tách rõ ràng database migration (Alembic), tự thiết kế bộ metrics nội bộ `/api/metrics`, và trang bị tới 13 file Pytest bảo vệ toàn bộ các logic quan trọng (Auth, Security, Bilingual Sub, Handsign, Learning Progress) chứng tỏ tư duy production cực kỳ nghiêm túc."*
+*   **Lời khen cụ thể:** *"Kiến trúc hệ thống và quy trình CI/CD cực kỳ chuẩn chỉ cho một sản phẩm workshop! Việc đóng gói Docker Compose hoàn hảo, phân tách rõ ràng database migration (Alembic), tự thiết kế bộ metrics nội bộ `/api/metrics`, và trang bị tới 13 file Pytest bảo vệ các logic nghiệp vụ cốt lõi (Auth, Security, Bilingual Sub, Handsign, Learning Progress) chứng tỏ tư duy production cực kỳ nghiêm túc."*
 *   **Lời chê cụ thể:** *"Việc xử lý pipeline AI bất đồng bộ tuy có sử dụng Redis Queue nhưng worker vẫn đang chạy chung tài nguyên CPU trên cùng một EC2 instance t3.micro với API server. Khi Whisper tiến hành nhận diện âm thanh video bài giảng dài, CPU sẽ lập tức bị throttle (chạm ngưỡng 100%), dẫn tới việc toàn bộ các request REST API khác của API server bị nghẽn (request duration trung bình tăng vọt). Cần phải tách riêng worker chạy trên instance có GPU hoặc chí ít là cấu hình autoscaling group riêng biệt."*
 
 ---
@@ -195,7 +197,7 @@ Dự án Dreams giải quyết rào cản học tập trực tuyến của sinh 
 
 *   **Làm gì:** Thiết lập cơ chế giới hạn tài nguyên CPU (`deploy.resources.limits.cpus: "1.0"`) cho container RQ worker trong file `docker-compose.yml` để worker không bao giờ chiếm dụng quá 50% tổng CPU của EC2 instance khi chạy Whisper.
 *   **File/Module tác động:** `docker-compose.yml`, `src/backend/config.py`.
-*   **Metric đo lường:** Gọi API endpoint `/api/metrics` để theo dõi độ trễ trung bình của các API REST (`average_duration_ms`) trong lúc pipeline xử lý video bài giảng đang chạy. Mục tiêu: Giữ `average_duration_ms` dưới 150ms cho các request auth/progress của sinh viên học trực tuyến ngay cả khi worker đang bận.
+*   **Metric đo lường:** Gọi API endpoint `/api/metrics` để theo dõi độ trễ trung bình của các API REST (`average_duration_ms`) trong lúc pipeline xử lý video bài giảng đang chạy. Mục tiêu: Giữ `average_duration_ms` của các request auth/progress ổn định trong điều kiện tải thông thường nhờ tách rời các tác vụ nặng vào async worker.
 
 **10. 1 câu hỏi kiến trúc bạn vẫn chưa tự trả lời được --- format "Tại sao chọn X thay vì Y trong dự án của em?" Câu hỏi này bạn muốn hỏi giảng viên hoặc peer.**
 
@@ -207,7 +209,7 @@ Dự án Dreams giải quyết rào cản học tập trực tuyến của sinh 
 
 | **Điểm em tự hào nhất về hệ thống nhóm** | **Điểm em lo lắng nhất nếu phải defend kiến trúc** |
 |------------------------------------------|----------------------------------------------------|
-| **1. Bộ Test Suite tự động cực kỳ toàn diện (13 files Pytest)** bảo vệ chặt chẽ các logic nghiệp vụ quan trọng từ Security, Auth, Bilingual Sub, Handsign, cho đến Learning Progress.<br>**2. Tính tương tác cao của Sơ đồ tư duy Click-to-Seek** liên kết chặt chẽ và phản hồi tức thì giữa Node Mindmap $\rightarrow$ Video Timestamp $\rightarrow$ Avatar VSL.<br>**3. Tài liệu thiết kế chỉn chu**, chi tiết sơ đồ luồng và dự toán chi phí AWS cực kỳ thực tế. | **1. CPU Throttle trên EC2 t3.micro** khi worker chạy `faster-whisper` xử lý video bài giảng dài cùng lúc có nhiều sinh viên truy cập.<br>**2. Thiếu cơ chế Multi-provider Fallback** cho API OpenAI (nếu OpenAI down hoặc bị rate limit thì tính năng sinh slide, quiz, mindmap sẽ sập hoàn toàn).<br>**3. Chưa có Semantic Cache thực sự** bằng Vector Database (như pgvector) để tối ưu hóa tìm kiếm câu hỏi nâng cao. |
+| **1. Bộ Test Suite tự động cực kỳ toàn diện (13 files Pytest)** bảo vệ chặt chẽ các logic nghiệp vụ cốt lõi từ Security, Auth, Bilingual Sub, Handsign, cho đến Learning Progress.<br>**2. Tính tương tác cao của Sơ đồ tư duy Click-to-Seek** liên kết chặt chẽ và phản hồi tức thì giữa Node Mindmap $\rightarrow$ Video Timestamp $\rightarrow$ Avatar VSL.<br>**3. Tài liệu thiết kế chỉn chu**, chi tiết sơ đồ luồng và dự toán chi phí AWS cực kỳ thực tế. | **1. CPU Throttle trên EC2 t3.micro** khi worker chạy `faster-whisper` xử lý video bài giảng dài cùng lúc có nhiều sinh viên truy cập.<br>**2. Thiếu cơ chế Multi-provider Fallback** cho API OpenAI (nếu OpenAI down hoặc bị rate limit thì tính năng sinh slide, quiz, mindmap sẽ sập hoàn toàn).<br>**3. Chưa có Semantic Cache thực sự** bằng Vector Database (như pgvector) để tối ưu hóa tìm kiếm câu hỏi nâng cao. |
 
 | **Nhắc cuối:** *Reflection chất lượng không phải reflection dài. Trung thực + cụ thể + có dẫn chứng = bạn đã rút ra bài học thật. Tô hồng = lãng phí thời gian.* |
 |------------------------------------------------------------------------------------------------------------------------------------------------------------------|
